@@ -1,0 +1,20 @@
+The Goal is to build an open-source program to assist in post-processing of satellite Transits in Front of the Sun or the Moon. Moon Transit can take place so that the satellite is completely in earth's shadow or partly or entirely reflecting sunlight. Typically, we take about 50 Frames during a Transit in which we capture either the full background object (moon, sun) or just a small section while the satellite is passing in front. The position if the satellite is different in each individual frame and is determined by its orbital characteristics, i.e. on all frames the satellite travelles along a straight line. 
+
+Now for post processing, we want to use those lucky images and stack them to get a better quality image of the satellite to make more details visible and be able to sharpen and increase contrast in the next step.
+
+So far, our approach was the following:
+
+1. Use PIPP to automatically detect the satellites in each frame and compute a bounding box, i.e. a small image (about 128x128 pixel) around the satellite with the satellite at the center. PIPP uses some object detection mechanism to do this. For the ISS as a really large object with high contrast in front of the sun this worked well. But for smaller satellites (starlink with about 60m diameter), the object detection failed. And I would imagine for the moon with a more detailed surface in the background it might even get worse due to the sun-lit background, the parts that lie in earth's shadow and the satellite travelling somewhere in between.
+
+PIPP is also really old, proprietary, and not serviced anymore. I want to build a replacement that takes a folder with images where a satellite transits in front of sun/moon as described above. Then it should detect the satellite reliably using modern object detection mechanisms, and should output a folder with images that show the same-size bounding boxes around the detected satellite object for each of the input frames.
+
+
+2. Then I can process them further. For now, this is not of importance.
+
+First, I want to build a command-line app in python for that purpose that offers the described funtionality. I want to specify an input and an output folder. The tool the performs the automatic detection in reference to all detected objects (throughout the different frames)  being more or less on a straight line throughout the whole image. The full are always focused on the background object and don't move with the satellite but are locked on a position on the moon/sun. The satellite is whats passing through. Due to seeing and other effects, the background should stay somewhat consistent over all the individual input frames but some wobbling can occur.
+
+Build me a broad harness for that tool and also start to implement the desired functionalities.
+Input frames are in the form of tiff images.
+Output frames should also be tiff images.
+
+
