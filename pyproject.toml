@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sattransit"
 dynamic = ["version"]
-description = "Detect satellites transiting the Sun/Moon in TIFF frame sequences and export centred, same-size crops."
+description = "GUI-assisted detection of satellites transiting the Sun/Moon in TIFF frame sequences; exports centred, same-size crops."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -25,16 +25,17 @@ dependencies = [
   "numpy>=1.24",
   "opencv-python>=4.8",
   "tifffile>=2023.1.23",
+  "PyQt5>=5.15",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 
 [project.scripts]
-sattransit = "sattransit.cli:main"
+sattransit-gui = "sattransit.gui.app:main"
 
 [tool.setuptools]
-packages = ["sattransit"]
+packages = ["sattransit", "sattransit.gui"]
 
 [tool.setuptools.dynamic]
 version = { attr = "sattransit._version.__version__" }

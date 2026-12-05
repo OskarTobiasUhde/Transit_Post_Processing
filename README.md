@@ -1,33 +1,39 @@
 # sattransit
 
-Open-source post-processing helper for **satellite transits in front of the Sun or
-the Moon**. Given a folder of TIFF frames capturing a transit, sattransit:
+GUI-assisted post-processing helper for **satellite transits in front of the
+Sun or the Moon**. You draw a rough bounding box around the satellite in each
+frame; sattransit pinpoints it automatically inside that box (difference
+imaging against a satellite-free background model, straight-line trajectory
+validation) and writes same-size TIFF crops (default **128x128**) centred on
+the satellite — ready for lucky-imaging style stacking and sharpening.
 
-1. **detects the satellite in every frame** (dark silhouette *or* sunlit satellite,
-   over solar or lunar detail — small Starlink-class satellites included),
-2. **validates the detections** by requiring them to lie on a straight,
-   constant-velocity trajectory (orbital motion) across the frame sequence, and
-3. **writes same-size TIFF crops** (default 128x128) with the satellite centred,
-   ready for lucky-imaging style stacking and sharpening.
+It is intended as a modern, maintained replacement for the PIPP
+object-detection step of this workflow. The user-drawn boxes prevent solar/
+lunar background features from being mistaken for the satellite, which makes
+even small Starlink-class satellites work reliably.
 
-It is intended as a modern, maintained replacement for the PIPP object-detection
-step of this workflow.
+## Quick start
 
-## How it works
+```bash
+pip install -r requirements.txt -e .
+python -m sattransit          # or: sattransit-gui
+```
 
-| Stage | Module | Notes |
-|---|---|---|
-| Frame discovery | `image_io.py` | natural (chronological) filename sort |
-| Wobble compensation | `sattransit/registration.py` | sub-pixel phase correlation vs. a satellite-suppressed reference; handles seeing/tracking jitter of the locked background |
-| Background model | `background.py` | per-pixel temporal median — the satellite is at any pixel only briefly, so it vanishes from the background |
-| Candidate detection | `detection.py` | difference imaging + connected components; polarity-agnostic (works for dark *and* bright satellites) |
-| Trajectory validation | `line_fit.py` | RANSAC fit of `p(t) = p0 + v*t` rejects limb artifacts, cosmic rays, hot pixels |
-| Cropping | `pipeline.py` | positions mapped back to the original frames, crops padded if the satellite is near an edge |
+1. *File → Set Home Folder…* — results are written to `<home>/output/`.
+2. *File → Add Images…* — select the transit frames (TIFF).
+3. Draw a bounding box around the satellite in every frame (left mouse drag),
+   navigate with the ◀ / ▶ buttons or the arrow keys; zoom with `Ctrl`+wheel
+   or `+`/`-`, scroll with the wheel, pan with the middle mouse button.
+4. Press **Process**.
 
-Diagnostics: `_overview.png` (all candidates, inliers, fitted line), `_trail.png`
-(maximum difference projection showing the satellite track) and `_report.json`
-(full machine-readable results) are written next to the crops.
+## Documentation
 
-## Installation
+See **[docs/documentation.md](docs/documentation.md)** for the full manual,
+architecture, module reference and troubleshooting.
 
-Python 3.10+ required.
+## Tests
+
+```bash
+pip install -e .[dev]
+python -m pytest tests/ -q
+```

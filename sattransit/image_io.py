@@ -7,6 +7,7 @@ import logging
 import re
 from pathlib import Path
 
+import cv2
 import numpy as np
 import tifffile
 
@@ -134,6 +135,38 @@ def crop_box(image: np.ndarray, cx: float, cy: float, size: int,
     if pad_top or pad_bottom or pad_left or pad_right:
         crop = np.pad(crop, pads, mode=_PADDING_MODES[padding_mode])
     return crop
+
+
+def crop_box_subpixel(image: np.ndarray, cx: float, cy: float, size: int,
+                      padding_mode: str = "reflect") -> np.ndarray:
+    """Cut a ``size`` x ``size`` window centred on ``(cx, cy)`` with sub-pixel
+    accuracy.
+
+    Unlike :func:`crop_box` (which rounds to integer pixels and therefore
+    discards sub-pixel position information), the fractional part of the
+    centre position is applied via bilinear interpolation (``cv2.warpAffine``),
+    so the point ``(cx, cy)`` lands exactly on the centre of the output patch
+    at ``((size-1)/2, (size-1)/2)``.  Border handling matches
+    :func:`crop_box` (``reflect`` / ``edge`` / ``zero``).
+    """
+    image = np.asarray(image)
+    if image.ndim not in (2, 3):
+        raise ImageIOError(f"crop_box_subpixel: unsupported image shape {image.shape}")
+    if size < 1:
+        raise ImageIOError(f"crop_box_subpixel: invalid box size {size}")
+    if padding_mode not in _PADDING_MODES:
+        raise ImageIOError(f"crop_box_subpixel: unknown padding mode {padding_mode!r}")
+    # cv2.warpAffine treats M as the FORWARD map (src -> dst) and inverts it
+    # internally: dst(x, y) = src(M^-1(x, y)).  We want the source point
+    # (cx, cy) to land on the dst centre ((size-1)/2, (size-1)/2), hence the
+    # translation (size-1)/2 - (cx, cy).
+    matrix = np.array([[1.0, 0.0, (size - 1) / 2.0 - cx],
+                       [0.0, 1.0, (size - 1) / 2.0 - cy]], dtype=np.float64)
+    border = {"reflect": cv2.BORDER_REFLECT_101,
+              "edge": cv2.BORDER_REPLICATE,
+              "zero": cv2.BORDER_CONSTANT}[padding_mode]
+    return cv2.warpAffine(image, matrix, (size, size),
+                          flags=cv2.INTER_LINEAR, borderMode=border)
 
 
 def save_crop(path: Path, crop: np.ndarray) -> None:

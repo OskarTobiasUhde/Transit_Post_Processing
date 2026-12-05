@@ -53,38 +53,63 @@ class MotionModel:
         return math.hypot(self.vx, self.vy)
 
 
+@dataclass(frozen=True)
+class Roi:
+    """A user-drawn rectangular region of interest in original image pixels.
+
+    ``(x, y)`` is the top-left corner; ``w``/``h`` the width/height. The GUI
+    stores one ROI per input frame; the guided pipeline uses it to constrain
+    the automatic satellite detection to the neighbourhood the user marked.
+    """
+
+    x: float
+    y: float
+    w: float
+    h: float
+
+    @property
+    def center(self) -> Position:
+        return (self.x + self.w / 2.0, self.y + self.h / 2.0)
+
+    def contains(self, px: float, py: float) -> bool:
+        """True if point ``(px, py)`` lies inside the rectangle."""
+        return self.x <= px < self.x + self.w and self.y <= py < self.y + self.h
+
+    def shifted(self, dx: float, dy: float) -> "Roi":
+        """Return the ROI translated by ``(dx, dy)`` (e.g. into reference coords)."""
+        return Roi(self.x + dx, self.y + dy, self.w, self.h)
+
+
 @dataclass
-class FrameResult:
-    """Per-frame outcome of the pipeline."""
+class GuidedFrameResult:
+    """Per-frame outcome of the guided pipeline."""
 
     index: int
     path: Path
-    shift: Position  # (dx, dy): reference -> this frame's original coordinates
+    roi: Roi
     position: Position  # satellite position in this frame's ORIGINAL coordinates
-    position_source: str  # "detection" | "model" | "model-extrapolated"
-    chosen_detection: Detection | None = None
+    position_source: str  # "detection" | "roi-centre"
+    detection: Detection | None = None
+    inlier: bool = False  # detection lies on the fitted trajectory (if any)
     crop_path: Path | None = None
-
-    @property
-    def has_detection(self) -> bool:
-        return self.chosen_detection is not None
 
 
 @dataclass
-class PipelineReport:
-    """Everything worth knowing about one pipeline run."""
+class GuidedReport:
+    """Everything worth knowing about one guided processing run."""
 
-    input_dir: Path
+    frames: list[Path]
+    rois: dict[int, Roi]
     output_dir: Path
-    n_frames: int
+    results: list[GuidedFrameResult]
+    detections: list[Detection]
+    inlier_mask: list[bool]  # per frame: position lies on the fitted trajectory
     model: MotionModel | None
     rms_residual: float | None
-    detections: list[Detection]
-    inlier_mask: list[bool]
-    frames: list[FrameResult]
     shifts: list[Position]
+    warnings: list[str] = field(default_factory=list)
     options: dict[str, Any] = field(default_factory=dict)
 
     @property
-    def n_inliers(self) -> int:
-        return sum(self.inlier_mask)
+    def n_written(self) -> int:
+        return sum(1 for r in self.results if r.crop_path is not None)

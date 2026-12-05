@@ -89,6 +89,13 @@ def estimate_shifts(load_gray: FrameLoader, n_frames: int,
     temporal median of a raw subsample, refined as the median of that subsample
     aligned to it), then every frame is correlated against this reference.
 
+    Individual correlations can fail when the satellite dominates the frame
+    (the estimator locks onto the satellite's motion instead of the small
+    background wobble).  Because the wobble is physically smooth, such
+    outliers are detected (low correlation confidence, or a shift far from
+    the robust median) and replaced by linear interpolation between the
+    trustworthy neighbouring frames.
+
     Returns ``(shifts, confidences)`` where ``shifts[i] = (dx, dy)`` maps
     reference coordinates to frame ``i``'s original coordinates
     (``p_frame = p_reference + shift``).
@@ -106,7 +113,49 @@ def estimate_shifts(load_gray: FrameLoader, n_frames: int,
         if conf < min_confidence:
             LOGGER.warning("frame %d: low registration confidence (%.3f); "
                            "shift (%.2f, %.2f) may be unreliable", i, conf, dx, dy)
+    _repair_outlier_shifts(shifts, confidences, min_confidence)
     return shifts, confidences
+
+
+def _repair_outlier_shifts(shifts: np.ndarray, confidences: np.ndarray,
+                           min_confidence: float, deviation: float = 5.0) -> None:
+    """Replace outlier shifts with interpolation between trustworthy frames.
+
+    A shift is an outlier when its confidence is low or when it deviates from
+    the robust median by more than ``deviation`` pixels (satellite-lock errors
+    are tens of pixels; genuine wobble varies smoothly by a few).
+    """
+    n = len(shifts)
+    if n < 3:
+        return
+    good = confidences >= min_confidence
+    for _ in range(2):  # re-evaluate the median once outliers are removed
+        if not good.any():
+            return
+        med = np.median(shifts[good], axis=0)
+        mad = float(np.median(np.abs(shifts[good] - med).max(axis=1))) \
+            if good.sum() > 1 else 0.0
+        limit = max(deviation, 3.0 * mad)
+        good &= np.abs(shifts - med).max(axis=1) <= limit
+    if good.all():
+        return
+    bad_idx = np.flatnonzero(~good)
+    LOGGER.warning("repairing unreliable registration shifts for frame(s) %s "
+                   "by interpolation", bad_idx.tolist())
+    good_idx = np.flatnonzero(good)
+    for i in bad_idx:
+        left = good_idx[good_idx < i]
+        right = good_idx[good_idx > i]
+        if len(left) and len(right):
+            a, b = left[-1], right[0]
+            t = (i - a) / (b - a)
+            shifts[i] = (1 - t) * shifts[a] + t * shifts[b]
+        elif len(left):
+            shifts[i] = shifts[left[-1]]
+        elif len(right):
+            shifts[i] = shifts[right[0]]
+        else:  # nothing trustworthy at all
+            shifts[i] = 0.0
 
 
 def _build_reference(load_gray: FrameLoader, n_frames: int,
